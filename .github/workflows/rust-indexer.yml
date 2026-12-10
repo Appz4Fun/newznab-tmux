@@ -27,10 +27,10 @@ jobs:
       matrix:
         include:
           - os: linux
-            runs-on: ubuntu-latest
+            runs-on: [self-hosted, home-linux]
           # The indexer runs on an Apple Silicon Mac.
           - os: macos
-            runs-on: macos-15
+            runs-on: [self-hosted, macOS, ARM64, macos-latest]
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 30
     defaults:
