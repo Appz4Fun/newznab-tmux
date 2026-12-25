@@ -146,18 +146,21 @@ async fn reset_releases(
         };
         let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
         let mut tx = db.begin().await?;
-        sqlx::query(AssertSqlSafe(format!(
-            "UPDATE releases SET {set} WHERE id IN ({list})"
-        )))
-        .execute(&mut *tx)
-        .await?;
+        // The condition again, since a release can change between the two statements.
+        let mut update = sqlx::query(AssertSqlSafe(format!(
+            "UPDATE releases SET {set} WHERE id IN ({list}) AND ({condition})"
+        )));
+        for binding in bindings {
+            update = update.bind(*binding);
+        }
+        let changed = update.execute(&mut *tx).await?.rows_affected();
         if search {
             for id in &ids {
                 request_search_update(&mut tx, *id).await?;
             }
         }
         tx.commit().await?;
-        total += ids.len() as u64;
+        total += changed;
         cursor = last;
     }
 }
@@ -353,7 +356,7 @@ pub async fn remove_bad(db: &MySqlPool) -> Result<(u64, u64)> {
     }
     let marked = reset_releases(
         db,
-        "passwordstatus <> 1 AND EXISTS (SELECT 1 FROM release_files f \
+        "passwordstatus NOT IN (1, 3) AND EXISTS (SELECT 1 FROM release_files f \
          WHERE f.releases_id = releases.id AND f.passworded = 1)",
         &[],
         "passwordstatus = 1",
