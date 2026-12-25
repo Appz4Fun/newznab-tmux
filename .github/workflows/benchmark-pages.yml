@@ -44,8 +44,7 @@ concurrency:
 
 jobs:
   test:
-    # Our runner image has no Node.js; a step below uses the runner's own.
-    runs-on: [self-hosted, home-linux]
+    runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
@@ -67,10 +66,6 @@ jobs:
         with:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
-      - name: Put the runner's bundled Node.js on PATH
-        # Only node --check runs below. Downloading Node with setup-node took
-        # over 20 minutes on our runners, so use the copy the runner ships.
-        run: command -v node || echo /home/runner/externals/node24/bin >> "$GITHUB_PATH"
       - run: |
           export PYTHONDONTWRITEBYTECODE=1
           python3 -B tests/Unit/test_benchmark_pages.py
@@ -111,7 +106,7 @@ jobs:
         github.event.workflow_run.head_repository.full_name == github.repository &&
         github.event.workflow_run.head_branch == 'main')) &&
       (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
-    runs-on: [self-hosted, home-linux]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
@@ -161,7 +156,7 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: [self-hosted, home-linux]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
