@@ -163,9 +163,23 @@ async fn single_releases_are_processed_by_guid() -> Result<()> {
         .bind(id)
         .execute(pool)
         .await?;
+    // Whatever this finds, a hidden release stays hidden.
+    sqlx::query("UPDATE releases SET passwordstatus = 3 WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
     let result = orchestrator::process_single_guid(&mut services, "c1").await;
     assert!(result.is_successful(), "{result:?}");
     assert_eq!(result.release_id, id);
+    let (status, inner): (i64, i64) = sqlx::query_as(
+        "SELECT CAST(passwordstatus AS SIGNED), CAST(rarinnerfilecount AS SIGNED) \
+         FROM releases WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(status, 3);
+    assert!(inner > 0, "the rest is still saved");
     db.drop_database().await
 }
 

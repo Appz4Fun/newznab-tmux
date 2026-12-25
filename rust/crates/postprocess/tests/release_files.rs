@@ -396,6 +396,19 @@ async fn timeouts_skip_then_delete() -> Result<()> {
     assert_eq!((count, token), (1, None));
     assert_eq!(*recorder.0.lock().expect("unpoisoned"), [id]);
 
+    // A hidden release stays hidden.
+    sqlx::query("UPDATE releases SET passwordstatus = 3 WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    assert!(!manager.handle_release_timeout(&context, 3).await?);
+    let status: i64 =
+        sqlx::query_scalar("SELECT CAST(passwordstatus AS SIGNED) FROM releases WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await?;
+    assert_eq!(status, 3);
+
     let mut last = claimed;
     last.pp_timeout_count = 2;
     assert!(
