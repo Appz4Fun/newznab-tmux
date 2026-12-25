@@ -284,10 +284,12 @@ async fn a_partial_keeps_its_inventory_and_upgrades_in_place() -> Result<()> {
     candidates::archive(&harness.verify, late).await?;
     let (upgrade_claim, upgrade_manifest) = claimed_next(&harness).await?;
     assert_eq!(upgrade_manifest.upgrades_release_id, Some(id));
-    sqlx::query("UPDATE releases SET haspreview = 1, jpgstatus = 1 WHERE id = ?")
-        .bind(id)
-        .execute(&harness.db())
-        .await?;
+    sqlx::query(
+        "UPDATE releases SET haspreview = 1, jpgstatus = 1, passwordstatus = 3 WHERE id = ?",
+    )
+    .bind(id)
+    .execute(&harness.db())
+    .await?;
     let outcome = publisher
         .publish(&harness, &upgrade_claim, &passed(&upgrade_manifest, false))
         .await?;
@@ -303,6 +305,12 @@ async fn a_partial_keeps_its_inventory_and_upgrades_in_place() -> Result<()> {
     assert_eq!(found, None);
     assert_eq!(fence, None, "complete now, so workers may read it");
     assert_eq!((preview, jpg), (-1, 0), "post-processing is redone");
+    let status: i64 =
+        sqlx::query_scalar("SELECT CAST(passwordstatus AS SIGNED) FROM releases WHERE id = ?")
+            .bind(id)
+            .fetch_one(&harness.db())
+            .await?;
+    assert_eq!(status, 3, "a hidden release stays hidden");
     let metadata: String =
         sqlx::query_scalar("SELECT status FROM release_fingerprint_metadata WHERE releases_id = ?")
             .bind(id)

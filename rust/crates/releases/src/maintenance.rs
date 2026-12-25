@@ -7,7 +7,7 @@ use chrono::TimeDelta;
 use nntmux_categorize::Categorizer;
 use nntmux_verify::candidates::now;
 use nntmux_verify::releases::{PASSWORD_CLEANUP_LOCK, request_search_update};
-use sqlx::{MySql, QueryBuilder};
+use sqlx::{AssertSqlSafe, MySql, QueryBuilder};
 use tracing::info;
 
 use crate::settings::{Settings, stop_requested};
@@ -187,10 +187,11 @@ pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result
         let mut lock = db.acquire().await?;
         // If this is cancelled, the lock goes with the connection and not back to the pool.
         lock.close_on_drop();
-        let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
-            .bind(PASSWORD_CLEANUP_LOCK)
-            .fetch_one(&mut *lock)
-            .await?;
+        let held: Option<i64> = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT GET_LOCK({PASSWORD_CLEANUP_LOCK}, 0)"
+        )))
+        .fetch_one(&mut *lock)
+        .await?;
         if held == Some(1) {
             let swept = sweep(releases, "passworded", |query| {
                 query.push("passwordstatus = ").push_bind(PASSWD_RAR);
@@ -200,10 +201,11 @@ pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result
                 query.push_bind(PASSWD_RAR).push("))");
             })
             .await;
-            sqlx::query("DO RELEASE_LOCK(?)")
-                .bind(PASSWORD_CLEANUP_LOCK)
-                .execute(&mut *lock)
-                .await?;
+            sqlx::query(AssertSqlSafe(format!(
+                "DO RELEASE_LOCK({PASSWORD_CLEANUP_LOCK})"
+            )))
+            .execute(&mut *lock)
+            .await?;
             swept?;
         } else {
             info!("skipped the passworded sweep while releases are being hidden");

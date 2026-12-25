@@ -288,8 +288,7 @@ async fn the_passworded_sweep_stands_aside_while_releases_are_being_hidden() -> 
     add_release(&h, 1, "passwordstatus=1").await?;
     let lock = nntmux_verify::releases::PASSWORD_CLEANUP_LOCK;
     let mut hiding = h.pool().acquire().await?;
-    let held: i64 = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
-        .bind(lock)
+    let held: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT GET_LOCK({lock}, 0)")))
         .fetch_one(&mut *hiding)
         .await?;
     assert_eq!(held, 1);
@@ -300,8 +299,7 @@ async fn the_passworded_sweep_stands_aside_while_releases_are_being_hidden() -> 
         1,
         "the sweep stood aside"
     );
-    sqlx::query("DO RELEASE_LOCK(?)")
-        .bind(lock)
+    sqlx::query(sqlx::AssertSqlSafe(format!("DO RELEASE_LOCK({lock})")))
         .execute(&mut *hiding)
         .await?;
     maintenance::run(&h.releases, &settings).await?;

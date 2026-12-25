@@ -137,8 +137,8 @@ async fn hiding_waits_for_nothing_while_password_cleanup_holds_the_lock() {
     };
     release(&db.pool, 1, 0, 0, 0).await;
     let mut cleanup = db.pool.acquire().await.expect("connection");
-    let held: i64 = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
-        .bind(nntmux_verify::releases::PASSWORD_CLEANUP_LOCK)
+    let lock = nntmux_verify::releases::PASSWORD_CLEANUP_LOCK;
+    let held: i64 = sqlx::query_scalar(AssertSqlSafe(format!("SELECT GET_LOCK({lock}, 0)")))
         .fetch_one(&mut *cleanup)
         .await
         .expect("lock");
@@ -146,8 +146,7 @@ async fn hiding_waits_for_nothing_while_password_cleanup_holds_the_lock() {
     let error = apply(&db.pool, &[1]).await.expect_err("cleanup is running");
     assert!(error.to_string().contains("password cleanup"), "{error}");
     assert_eq!(status(&db.pool, 1).await, 0);
-    sqlx::query("DO RELEASE_LOCK(?)")
-        .bind(nntmux_verify::releases::PASSWORD_CLEANUP_LOCK)
+    sqlx::query(AssertSqlSafe(format!("DO RELEASE_LOCK({lock})")))
         .execute(&mut *cleanup)
         .await
         .expect("unlock");
@@ -168,6 +167,34 @@ fn the_command_needs_no_sqlite_options() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("DATABASE_URL"), "{stderr}");
     assert!(!stderr.contains("--data-dir"), "{stderr}");
+}
+
+#[tokio::test]
+async fn the_command_hides_what_it_planned() {
+    let Some(db) = TestDb::create().await.expect("database") else {
+        return;
+    };
+    release(&db.pool, 1, 1, 0, 0).await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let ids = dir.path().join("ids.txt");
+    std::fs::write(&ids, "1\n").expect("ids");
+    let server = std::env::var("TEST_DATABASE_URL").expect("set, since there is a database");
+    for (args, expected) in [(&[][..], 1), (&["--apply"][..], 3)] {
+        let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_nntmux-identify"))
+            .args(["hide-unidentifiable", "--ids"])
+            .arg(&ids)
+            .args(args)
+            .env(
+                "DATABASE_URL",
+                format!("{}/{}", server.trim_end_matches('/'), db.name),
+            )
+            .output()
+            .await
+            .expect("runs");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(status(&db.pool, 1).await, expected, "{args:?}");
+    }
 }
 
 #[tokio::test]

@@ -1,13 +1,13 @@
 //! Hides releases that can't be identified because they're encrypted, without deleting them.
 //!
 //! `passwordstatus = 3` is the flag. Search, RSS and the NZB routes already leave it out, and
-//! nothing deletes it, unlike 1, so a release can come back if a name turns up. [`plan`] only
+//! password cleanup never deletes it, unlike 1, so a release can come back if a name turns up. [`plan`] only
 //! reads. [`apply`] writes to the releases table, and each change queues its search update in
 //! the same transaction, so the search role rewrites the document.
 
 use anyhow::{Result, bail};
 use nntmux_verify::releases::{PASSWORD_CLEANUP_LOCK, request_search_update};
-use sqlx::{MySqlPool, QueryBuilder};
+use sqlx::{AssertSqlSafe, MySqlPool, QueryBuilder};
 
 /// The same value as `UNIDENTIFIABLE` in the API crate, which a test there holds it to.
 pub const PASSWD_UNIDENTIFIABLE: i32 = 3;
@@ -69,19 +69,21 @@ pub async fn apply(pool: &MySqlPool, ids: &[i64]) -> Result<u64> {
     let mut lock = pool.acquire().await?;
     // If this is cancelled, the lock goes with the connection and not back to the pool.
     lock.close_on_drop();
-    let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, ?)")
-        .bind(PASSWORD_CLEANUP_LOCK)
-        .bind(LOCK_WAIT_SECONDS)
-        .fetch_one(&mut *lock)
-        .await?;
+    let held: Option<i64> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT GET_LOCK({PASSWORD_CLEANUP_LOCK}, ?)"
+    )))
+    .bind(LOCK_WAIT_SECONDS)
+    .fetch_one(&mut *lock)
+    .await?;
     if held != Some(1) {
         bail!("password cleanup is running, so nothing was hidden. Try again when it's done.");
     }
     let changed = write_batches(pool, ids).await;
-    sqlx::query("DO RELEASE_LOCK(?)")
-        .bind(PASSWORD_CLEANUP_LOCK)
-        .execute(&mut *lock)
-        .await?;
+    sqlx::query(AssertSqlSafe(format!(
+        "DO RELEASE_LOCK({PASSWORD_CLEANUP_LOCK})"
+    )))
+    .execute(&mut *lock)
+    .await?;
     changed
 }
 

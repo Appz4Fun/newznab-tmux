@@ -102,7 +102,7 @@ fn hide_unidentifiable(ids: &Path, apply: bool) -> Result<()> {
     let url = std::env::var("DATABASE_URL").context("DATABASE_URL is required")?;
     tokio::runtime::Runtime::new()?.block_on(async {
         let pool = sqlx::mysql::MySqlPoolOptions::new()
-            .max_connections(1)
+            .max_connections(2) // One holds the lock while the other writes.
             .connect(&url)
             .await
             .context("connecting to MariaDB")?;

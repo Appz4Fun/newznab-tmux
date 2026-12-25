@@ -46,10 +46,11 @@ pub fn delete_release_files(guid: &str) -> Result<()> {
     Ok(())
 }
 
-/// The MariaDB lock that keeps password cleanup and hiding a release as unidentifiable apart.
+/// The MariaDB lock that keeps password cleanup and hiding a release as unidentifiable apart, as
+/// an SQL expression. Lock names cover the whole server, so this one has the database in it.
 /// Cleanup picks its releases, then deletes them with no second look at their status, so a
 /// release hidden in between would still go.
-pub const PASSWORD_CLEANUP_LOCK: &str = "nntmux_password_cleanup";
+pub const PASSWORD_CLEANUP_LOCK: &str = "CONCAT('nntmux-password-cleanup:', MD5(DATABASE()))";
 
 /// Queues a search document refresh. The search role drains `search_index_failures`, retrying as it
 /// goes, so this survives a worker dying before its update reaches Manticore.
