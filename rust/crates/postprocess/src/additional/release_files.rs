@@ -358,7 +358,8 @@ impl ReleaseFiles {
             return Ok(true);
         }
         sqlx::query(
-            "UPDATE releases SET pp_timeout_count = ?, haspreview = 0, passwordstatus = 0, \
+            "UPDATE releases SET pp_timeout_count = ?, haspreview = 0, \
+             passwordstatus = IF(passwordstatus = 3, 3, 0), \
              additional_pp_claimed_at = NULL, additional_pp_claim_token = NULL WHERE id = ?",
         )
         .bind(count)
@@ -853,15 +854,19 @@ impl ReleaseFiles {
             bail!("Additional-processing evidence ownership changed before final status update.");
         }
         let snapshot = context.full_par2_evidence_snapshot().clone();
-        let stamp: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
-            "SELECT additional_pp_claimed_at FROM releases WHERE id = ? FOR UPDATE",
+        let current: Option<(Option<DateTime<Utc>>, i64)> = sqlx::query_as(
+            "SELECT additional_pp_claimed_at, CAST(passwordstatus AS SIGNED) FROM releases \
+             WHERE id = ? FOR UPDATE",
         )
         .bind(snapshot.identity.id)
         .fetch_optional(&mut *conn)
         .await?;
-        let Some(stamp) = stamp else {
+        let Some((stamp, status)) = current else {
             bail!("Additional-processing release disappeared before final status update.");
         };
+        // Status 3 hides a release for good, so nothing found here replaces it.
+        let mut values = values.to_vec();
+        values.retain(|(column, _)| status != 3 || *column != "passwordstatus");
         let stamp = stamp.map(|at| at.naive_utc());
         let guard = |query: &mut QueryBuilder<MySql>| {
             query.push(" WHERE id = ").push_bind(snapshot.identity.id);
@@ -935,7 +940,7 @@ impl ReleaseFiles {
                 snapshot.claim_token.as_deref(),
             );
         }
-        for (column, value) in values {
+        for (column, value) in &values {
             match value {
                 Value::Null => {
                     check.push(format!(" AND {column} IS NULL"));

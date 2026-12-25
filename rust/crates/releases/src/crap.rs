@@ -17,6 +17,7 @@ use nntmux_verify::releases::delete_single_on;
 use sqlx::{AssertSqlSafe, MySqlPool};
 use tracing::{error, warn};
 
+use crate::maintenance::unless_hiding;
 use crate::settings::Settings;
 
 const BATCH_SIZE: usize = 500;
@@ -143,7 +144,7 @@ impl Remover<'_> {
                 .await
             }
             "gibberish" => {
-                self.simple(
+                self.nameless(
                     "Gibberish",
                     format!(
                         "{SELECT} WHERE r.nfostatus = 0 AND r.iscategorized = 1 AND r.rarinnerfilecount = 0 \
@@ -154,7 +155,7 @@ impl Remover<'_> {
                 .await
             }
             "hashed" => {
-                self.simple(
+                self.nameless(
                     "Hashed",
                     format!(
                         "{SELECT} WHERE r.nfostatus = 0 AND r.iscategorized = 1 AND r.rarinnerfilecount = 0 \
@@ -165,7 +166,7 @@ impl Remover<'_> {
                 .await
             }
             "short" => {
-                self.simple(
+                self.nameless(
                     "Short",
                     format!(
                         "{SELECT} WHERE r.nfostatus = 0 AND r.iscategorized = 1 AND r.rarinnerfilecount = 0 \
@@ -371,6 +372,13 @@ impl Remover<'_> {
             ),
         )
         .await
+    }
+
+    /// Removes releases for having no real name. A hidden one is kept: that's why it's hidden.
+    async fn nameless(&mut self, method: &str, query: String) -> Result<()> {
+        let pool = self.pool;
+        let removal = self.simple(method, format!("{query} AND r.passwordstatus <> 3"));
+        unless_hiding(pool, method, removal).await
     }
 
     async fn simple(&mut self, method: &str, query: String) -> Result<()> {

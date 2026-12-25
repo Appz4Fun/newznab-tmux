@@ -534,7 +534,7 @@ async fn upgrade_partial(
     let sql = format!(
         "UPDATE releases SET size = ?, totalpart = ?, articles_found = ?, articles_expected = ?, files_found = ?, \
          files_expected = ?, late_article_candidate_id = ?, article_fingerprint = COALESCE(?, article_fingerprint), \
-         completion = 0, passwordstatus = ?, haspreview = -1, nfostatus = -1, jpgstatus = 0, videostatus = 0, \
+         completion = 0, passwordstatus = IF(passwordstatus = 3, 3, ?), haspreview = -1, nfostatus = -1, jpgstatus = 0, videostatus = 0, \
          proc_pp = 0, proc_par2 = 0, proc_nfo = 0, proc_files = 0, proc_uid = 0, proc_srr = 0, proc_hash16k = 0, \
          proc_crc32 = 0, pp_timeout_count = 0, archive_retry_at = NULL{naming} WHERE id = ?"
     );

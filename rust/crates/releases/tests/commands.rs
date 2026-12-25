@@ -72,6 +72,28 @@ fn options(kind: &str, delete: bool) -> crap::Options {
 }
 
 #[tokio::test]
+async fn crap_removal_keeps_hidden_releases_that_only_lack_a_name() -> Result<()> {
+    let Some(db) = TestDb::create().await? else {
+        return Ok(());
+    };
+    let pool = &db.pool;
+    seed_group(pool).await?;
+    for (kind, name) in [
+        ("gibberish", "abcdefghij1234567890"),
+        ("hashed", "x.abcdefghij1234567890abcdefghij"),
+        ("short", "ab12"),
+    ] {
+        let extra = "nfostatus = 0, rarinnerfilecount = 0, passwordstatus";
+        release(pool, "hidden00", name, &format!("{extra} = 3")).await?;
+        release(pool, "visible0", name, &format!("{extra} = 0")).await?;
+        assert_eq!(crap::remove(pool, &options(kind, true)).await?, 1, "{kind}");
+        assert_eq!(guids(pool).await?, vec!["hidden00"], "{kind}");
+        sqlx::query("DELETE FROM releases").execute(pool).await?;
+    }
+    db.drop_database().await
+}
+
+#[tokio::test]
 async fn crap_removal_previews_then_deletes_each_shape() -> Result<()> {
     let Some(db) = TestDb::create().await? else {
         return Ok(());
