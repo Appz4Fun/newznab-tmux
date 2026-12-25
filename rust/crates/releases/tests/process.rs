@@ -304,6 +304,8 @@ async fn the_passworded_sweep_stands_aside_while_releases_are_being_hidden() -> 
         .await?;
     maintenance::run(&h.releases, &settings).await?;
     assert_eq!(left().fetch_one(h.pool()).await?, 0, "the next run gets it");
+    // Dropping the database waits for every connection to come back.
+    drop(hiding);
     h.db.drop_database().await
 }
 
@@ -334,6 +336,38 @@ async fn maintenance_keeps_a_hidden_release_whatever_its_files_say() -> Result<(
         .await?;
     assert_eq!(left.len(), 1);
     assert!(left[0].starts_with("00000001"));
+    h.db.drop_database().await
+}
+
+#[tokio::test]
+async fn cleaning_up_unnamed_releases_keeps_a_hidden_one() -> Result<()> {
+    let Some(h) = Harness::start().await? else {
+        return Ok(());
+    };
+    let settings = Settings {
+        min_files: 0,
+        misc_other_retention_hours: 24,
+        misc_hashed_retention_hours: 24,
+        ..Settings::default()
+    };
+    for (release, category, status) in [(1, 10, 3), (2, 10, 0), (3, 20, 3), (4, 20, 0)] {
+        add_release(&h, release, &format!("passwordstatus={status}")).await?;
+        sqlx::query(
+            "UPDATE releases SET categories_id = ?, iscategorized = 1, adddate = adddate - INTERVAL 3 DAY
+             WHERE guid LIKE ?",
+        )
+        .bind(category)
+        .bind(format!("0000000{release}%"))
+        .execute(h.pool())
+        .await?;
+    }
+    maintenance::run(&h.releases, &settings).await?;
+    let left: Vec<String> = sqlx::query_scalar("SELECT guid FROM releases ORDER BY guid")
+        .fetch_all(h.pool())
+        .await?;
+    assert_eq!(left.len(), 2);
+    assert!(left[0].starts_with("00000001"));
+    assert!(left[1].starts_with("00000003"));
     h.db.drop_database().await
 }
 

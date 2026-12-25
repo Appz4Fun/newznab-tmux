@@ -1,8 +1,9 @@
 //! Hides releases that can't be identified because they're encrypted, without deleting them.
 //!
-//! `passwordstatus = 3` is the flag. Search, RSS and the NZB routes already leave it out, and
-//! password cleanup never deletes it, unlike 1, so a release can come back if a name turns up. [`plan`] only
-//! reads. [`apply`] writes to the releases table, and each change queues its search update in
+//! `passwordstatus = 3` is the flag. Search, RSS, and the NZB routes already leave it out. Unlike 1,
+//! password cleanup never deletes it, and neither does the cleanup of unnamed releases in
+//! `Other > Misc` and `Other > Hashed`. The other limits, such as retention and size, still apply.
+//! Nothing clears the flag, even if a name turns up later. [`plan`] only reads. [`apply`] writes to the releases table, and each change queues its search update in
 //! the same transaction, so the search role rewrites the document.
 
 use anyhow::{Result, bail};
@@ -111,8 +112,8 @@ async fn write_batches(pool: &MySqlPool, ids: &[i64]) -> Result<u64> {
     Ok(changed)
 }
 
-/// Release IDs from a file, one a line. A line's first tab-separated field is its ID, so the
-/// stream sample's output works directly. Anything else is refused.
+/// Release IDs from a file, one a line. A line's first tab-separated field is its ID. Blank lines
+/// and lines that start with `#` are skipped, and anything else is refused.
 pub fn parse_ids(text: &str) -> Result<Vec<i64>> {
     let mut ids = Vec::new();
     for (index, line) in text.lines().enumerate() {

@@ -249,11 +249,13 @@ pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result
         })
         .await?;
     }
+    // Status 3 means keep but hide, so having no name isn't a reason to delete these.
     if settings.misc_other_retention_hours > 0 {
         let cutoff = now() - TimeDelta::hours(settings.misc_other_retention_hours);
         sweep(releases, "misc other", |query| {
             query.push("categories_id = ").push_bind(OTHER_MISC);
             query.push(" AND adddate <= ").push_bind(cutoff);
+            query.push(" AND passwordstatus <> 3");
         })
         .await?;
     }
@@ -262,6 +264,7 @@ pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result
         sweep(releases, "misc hashed", |query| {
             query.push("categories_id = ").push_bind(OTHER_HASHED);
             query.push(" AND adddate <= ").push_bind(cutoff);
+            query.push(" AND passwordstatus <> 3");
         })
         .await?;
     }
