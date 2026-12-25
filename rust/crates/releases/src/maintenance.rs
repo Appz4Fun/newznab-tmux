@@ -7,7 +7,7 @@ use chrono::TimeDelta;
 use nntmux_categorize::Categorizer;
 use nntmux_verify::candidates::now;
 use nntmux_verify::releases::{PASSWORD_CLEANUP_LOCK, request_search_update};
-use sqlx::{AssertSqlSafe, MySql, QueryBuilder};
+use sqlx::{AssertSqlSafe, MySql, MySqlPool, QueryBuilder};
 use tracing::info;
 
 use crate::settings::{Settings, stop_requested};
@@ -171,6 +171,49 @@ where
     Ok(removed)
 }
 
+/// A [`sweep`] that spares hidden releases, so none may become hidden between the pick and the
+/// delete. If the hide command is running, the next run gets these.
+async fn sweep_unless_hiding<F>(releases: &Releases, label: &str, predicate: F) -> Result<()>
+where
+    F: Fn(&mut QueryBuilder<MySql>),
+{
+    unless_hiding(
+        &releases.verify.db,
+        label,
+        sweep(releases, label, predicate),
+    )
+    .await
+}
+
+/// Runs `work` with the lock that keeps releases from being hidden, or skips it if the hide command
+/// has that lock.
+pub(crate) async fn unless_hiding<T>(
+    db: &MySqlPool,
+    label: &str,
+    work: impl Future<Output = Result<T>>,
+) -> Result<()> {
+    // Held for all of `work`, on a connection of its own.
+    let mut lock = db.acquire().await?;
+    // If this is cancelled, the lock goes with the connection and not back to the pool.
+    lock.close_on_drop();
+    let held: Option<i64> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT GET_LOCK({PASSWORD_CLEANUP_LOCK}, 0)"
+    )))
+    .fetch_one(&mut *lock)
+    .await?;
+    if held != Some(1) {
+        info!(label, "skipped a cleanup while releases are being hidden");
+        return Ok(());
+    }
+    let done = work.await;
+    sqlx::query(AssertSqlSafe(format!(
+        "DO RELEASE_LOCK({PASSWORD_CLEANUP_LOCK})"
+    )))
+    .execute(&mut *lock)
+    .await?;
+    done.map(|_| ())
+}
+
 /// Deletes releases based on site-wide settings.
 pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result<()> {
     let db = &releases.verify.db;
@@ -182,34 +225,14 @@ pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result
         .await?;
     }
     if settings.delete_passworded {
-        // Held for the whole sweep, on a connection of its own. If the hide command has it,
-        // skipping is fine: the next run gets these.
-        let mut lock = db.acquire().await?;
-        // If this is cancelled, the lock goes with the connection and not back to the pool.
-        lock.close_on_drop();
-        let held: Option<i64> = sqlx::query_scalar(AssertSqlSafe(format!(
-            "SELECT GET_LOCK({PASSWORD_CLEANUP_LOCK}, 0)"
-        )))
-        .fetch_one(&mut *lock)
+        sweep_unless_hiding(releases, "passworded", |query| {
+            query.push("passwordstatus = ").push_bind(PASSWD_RAR);
+            // Status 3 means keep but hide, whatever its files say.
+            query.push(" OR (passwordstatus <> 3 AND id IN (");
+            query.push("SELECT releases_id FROM release_files WHERE passworded = ");
+            query.push_bind(PASSWD_RAR).push("))");
+        })
         .await?;
-        if held == Some(1) {
-            let swept = sweep(releases, "passworded", |query| {
-                query.push("passwordstatus = ").push_bind(PASSWD_RAR);
-                // Status 3 means keep but hide, whatever its files say.
-                query.push(" OR (passwordstatus <> 3 AND id IN (");
-                query.push("SELECT releases_id FROM release_files WHERE passworded = ");
-                query.push_bind(PASSWD_RAR).push("))");
-            })
-            .await;
-            sqlx::query(AssertSqlSafe(format!(
-                "DO RELEASE_LOCK({PASSWORD_CLEANUP_LOCK})"
-            )))
-            .execute(&mut *lock)
-            .await?;
-            swept?;
-        } else {
-            info!("skipped the passworded sweep while releases are being hidden");
-        }
     }
     // A name/poster group isn't proof that its uploads share articles, so cross-posts aren't removed.
     if settings.completion > 0 {
@@ -252,7 +275,7 @@ pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result
     // Status 3 means keep but hide, so having no name isn't a reason to delete these.
     if settings.misc_other_retention_hours > 0 {
         let cutoff = now() - TimeDelta::hours(settings.misc_other_retention_hours);
-        sweep(releases, "misc other", |query| {
+        sweep_unless_hiding(releases, "misc other", |query| {
             query.push("categories_id = ").push_bind(OTHER_MISC);
             query.push(" AND adddate <= ").push_bind(cutoff);
             query.push(" AND passwordstatus <> 3");
@@ -261,7 +284,7 @@ pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result
     }
     if settings.misc_hashed_retention_hours > 0 {
         let cutoff = now() - TimeDelta::hours(settings.misc_hashed_retention_hours);
-        sweep(releases, "misc hashed", |query| {
+        sweep_unless_hiding(releases, "misc hashed", |query| {
             query.push("categories_id = ").push_bind(OTHER_HASHED);
             query.push(" AND adddate <= ").push_bind(cutoff);
             query.push(" AND passwordstatus <> 3");

@@ -276,16 +276,22 @@ async fn maintenance_removes_what_settings_no_longer_want() -> Result<()> {
 }
 
 #[tokio::test]
-async fn the_passworded_sweep_stands_aside_while_releases_are_being_hidden() -> Result<()> {
+async fn sweeps_that_spare_hidden_releases_stand_aside_while_some_are_being_hidden() -> Result<()> {
     let Some(h) = Harness::start().await? else {
         return Ok(());
     };
     let settings = Settings {
         delete_passworded: true,
         min_files: 0,
+        misc_other_retention_hours: 24,
+        misc_hashed_retention_hours: 24,
         ..Settings::default()
     };
     add_release(&h, 1, "passwordstatus=1").await?;
+    for (release, category) in [(2, 10), (3, 20)] {
+        add_release(&h, release, "passwordstatus=0").await?;
+        age_in_category(&h, release, category).await?;
+    }
     let lock = nntmux_verify::releases::PASSWORD_CLEANUP_LOCK;
     let mut hiding = h.pool().acquire().await?;
     let held: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT GET_LOCK({lock}, 0)")))
@@ -296,17 +302,34 @@ async fn the_passworded_sweep_stands_aside_while_releases_are_being_hidden() -> 
     let left = || sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM releases");
     assert_eq!(
         left().fetch_one(h.pool()).await?,
-        1,
-        "the sweep stood aside"
+        3,
+        "the sweeps stood aside"
     );
     sqlx::query(sqlx::AssertSqlSafe(format!("DO RELEASE_LOCK({lock})")))
         .execute(&mut *hiding)
         .await?;
     maintenance::run(&h.releases, &settings).await?;
-    assert_eq!(left().fetch_one(h.pool()).await?, 0, "the next run gets it");
+    assert_eq!(
+        left().fetch_one(h.pool()).await?,
+        0,
+        "the next run gets them"
+    );
     // Dropping the database waits for every connection to come back.
     drop(hiding);
     h.db.drop_database().await
+}
+
+/// Puts a release in a category, older than the retention limits here.
+async fn age_in_category(h: &Harness, release: u8, category: i32) -> Result<()> {
+    sqlx::query(
+        "UPDATE releases SET categories_id = ?, iscategorized = 1, adddate = adddate - INTERVAL 3 DAY
+         WHERE guid LIKE ?",
+    )
+    .bind(category)
+    .bind(format!("0000000{release}%"))
+    .execute(h.pool())
+    .await?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -352,14 +375,7 @@ async fn cleaning_up_unnamed_releases_keeps_a_hidden_one() -> Result<()> {
     };
     for (release, category, status) in [(1, 10, 3), (2, 10, 0), (3, 20, 3), (4, 20, 0)] {
         add_release(&h, release, &format!("passwordstatus={status}")).await?;
-        sqlx::query(
-            "UPDATE releases SET categories_id = ?, iscategorized = 1, adddate = adddate - INTERVAL 3 DAY
-             WHERE guid LIKE ?",
-        )
-        .bind(category)
-        .bind(format!("0000000{release}%"))
-        .execute(h.pool())
-        .await?;
+        age_in_category(&h, release, category).await?;
     }
     maintenance::run(&h.releases, &settings).await?;
     let left: Vec<String> = sqlx::query_scalar("SELECT guid FROM releases ORDER BY guid")

@@ -1,10 +1,13 @@
 //! Hides releases that can't be identified because they're encrypted, without deleting them.
 //!
 //! `passwordstatus = 3` is the flag. Search, RSS, and the NZB routes already leave it out. Unlike 1,
-//! password cleanup never deletes it, and neither does the cleanup of unnamed releases in
-//! `Other > Misc` and `Other > Hashed`. The other limits, such as retention and size, still apply.
-//! Nothing clears the flag, even if a name turns up later. [`plan`] only reads. [`apply`] writes to the releases table, and each change queues its search update in
-//! the same transaction, so the search role rewrites the document.
+//! password cleanup never deletes it, and neither does the cleanup of unnamed releases: the one in
+//! `Other > Misc` and `Other > Hashed`, and the `gibberish`, `hashed`, and `short` types of
+//! `remove-crap`. The other limits, such as retention and size, still apply. Nothing clears the
+//! flag, even if a name turns up later.
+//!
+//! [`plan`] only reads. [`apply`] writes to the releases table, and each change queues its search
+//! update in the same transaction, so the search role rewrites the document.
 
 use anyhow::{Result, bail};
 use nntmux_verify::releases::{PASSWORD_CLEANUP_LOCK, request_search_update};
