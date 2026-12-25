@@ -24,7 +24,7 @@ concurrency:
 jobs:
   check:
     name: Check
-    runs-on: [self-hosted, home-linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       mariadb:
