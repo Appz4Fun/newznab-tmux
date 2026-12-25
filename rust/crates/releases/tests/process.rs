@@ -276,6 +276,40 @@ async fn maintenance_removes_what_settings_no_longer_want() -> Result<()> {
 }
 
 #[tokio::test]
+async fn the_passworded_sweep_stands_aside_while_releases_are_being_hidden() -> Result<()> {
+    let Some(h) = Harness::start().await? else {
+        return Ok(());
+    };
+    let settings = Settings {
+        delete_passworded: true,
+        min_files: 0,
+        ..Settings::default()
+    };
+    add_release(&h, 1, "passwordstatus=1").await?;
+    let lock = nntmux_verify::releases::PASSWORD_CLEANUP_LOCK;
+    let mut hiding = h.pool().acquire().await?;
+    let held: i64 = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
+        .bind(lock)
+        .fetch_one(&mut *hiding)
+        .await?;
+    assert_eq!(held, 1);
+    maintenance::run(&h.releases, &settings).await?;
+    let left = || sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM releases");
+    assert_eq!(
+        left().fetch_one(h.pool()).await?,
+        1,
+        "the sweep stood aside"
+    );
+    sqlx::query("DO RELEASE_LOCK(?)")
+        .bind(lock)
+        .execute(&mut *hiding)
+        .await?;
+    maintenance::run(&h.releases, &settings).await?;
+    assert_eq!(left().fetch_one(h.pool()).await?, 0, "the next run gets it");
+    h.db.drop_database().await
+}
+
+#[tokio::test]
 async fn maintenance_keeps_a_hidden_release_whatever_its_files_say() -> Result<()> {
     let Some(h) = Harness::start().await? else {
         return Ok(());

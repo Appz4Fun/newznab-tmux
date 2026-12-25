@@ -46,6 +46,11 @@ pub fn delete_release_files(guid: &str) -> Result<()> {
     Ok(())
 }
 
+/// The MariaDB lock that keeps password cleanup and hiding a release as unidentifiable apart.
+/// Cleanup picks its releases, then deletes them with no second look at their status, so a
+/// release hidden in between would still go.
+pub const PASSWORD_CLEANUP_LOCK: &str = "nntmux_password_cleanup";
+
 /// Queues a search document refresh. The search role drains `search_index_failures`, retrying as it
 /// goes, so this survives a worker dying before its update reaches Manticore.
 pub async fn request_search_update(conn: &mut MySqlConnection, release: i64) -> Result<()> {

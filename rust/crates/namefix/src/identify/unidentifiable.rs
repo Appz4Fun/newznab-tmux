@@ -5,14 +5,15 @@
 //! reads. [`apply`] writes to the releases table, and each change queues its search update in
 //! the same transaction, so the search role rewrites the document.
 
-use anyhow::Result;
-use nntmux_verify::releases::request_search_update;
+use anyhow::{Result, bail};
+use nntmux_verify::releases::{PASSWORD_CLEANUP_LOCK, request_search_update};
 use sqlx::{MySqlPool, QueryBuilder};
 
 /// The same value as `UNIDENTIFIABLE` in the API crate, which a test there holds it to.
 pub const PASSWD_UNIDENTIFIABLE: i32 = 3;
 
 const BATCH: usize = 1000;
+const LOCK_WAIT_SECONDS: i64 = 5;
 
 /// What a list of releases would come to.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -63,6 +64,28 @@ pub async fn plan(pool: &MySqlPool, ids: &[i64]) -> Result<Plan> {
 /// and leaving alone any release a postprocess worker holds, since it would write its own status
 /// over this one. A later run picks those up. Returns how many changed.
 pub async fn apply(pool: &MySqlPool, ids: &[i64]) -> Result<u64> {
+    // Password cleanup deletes what it already picked, without checking status again, so the
+    // two never run together. This needs a second connection for the writes.
+    let mut lock = pool.acquire().await?;
+    // If this is cancelled, the lock goes with the connection and not back to the pool.
+    lock.close_on_drop();
+    let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, ?)")
+        .bind(PASSWORD_CLEANUP_LOCK)
+        .bind(LOCK_WAIT_SECONDS)
+        .fetch_one(&mut *lock)
+        .await?;
+    if held != Some(1) {
+        bail!("password cleanup is running, so nothing was hidden. Try again when it's done.");
+    }
+    let changed = write_batches(pool, ids).await;
+    sqlx::query("DO RELEASE_LOCK(?)")
+        .bind(PASSWORD_CLEANUP_LOCK)
+        .execute(&mut *lock)
+        .await?;
+    changed
+}
+
+async fn write_batches(pool: &MySqlPool, ids: &[i64]) -> Result<u64> {
     let mut changed = 0;
     for batch in ids.chunks(BATCH) {
         let mut tx = pool.begin().await?;

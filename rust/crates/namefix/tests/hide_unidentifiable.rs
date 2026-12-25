@@ -130,6 +130,30 @@ async fn a_plan_writes_nothing_and_apply_only_touches_what_nothing_has_named() {
     assert_eq!(apply(&db.pool, &ids).await.expect("apply"), 0);
 }
 
+#[tokio::test]
+async fn hiding_waits_for_nothing_while_password_cleanup_holds_the_lock() {
+    let Some(db) = TestDb::create().await.expect("database") else {
+        return;
+    };
+    release(&db.pool, 1, 0, 0, 0).await;
+    let mut cleanup = db.pool.acquire().await.expect("connection");
+    let held: i64 = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
+        .bind(nntmux_verify::releases::PASSWORD_CLEANUP_LOCK)
+        .fetch_one(&mut *cleanup)
+        .await
+        .expect("lock");
+    assert_eq!(held, 1);
+    let error = apply(&db.pool, &[1]).await.expect_err("cleanup is running");
+    assert!(error.to_string().contains("password cleanup"), "{error}");
+    assert_eq!(status(&db.pool, 1).await, 0);
+    sqlx::query("DO RELEASE_LOCK(?)")
+        .bind(nntmux_verify::releases::PASSWORD_CLEANUP_LOCK)
+        .execute(&mut *cleanup)
+        .await
+        .expect("unlock");
+    assert_eq!(apply(&db.pool, &[1]).await.expect("apply"), 1);
+}
+
 #[test]
 fn the_command_needs_no_sqlite_options() {
     let dir = tempfile::tempdir().expect("tempdir");

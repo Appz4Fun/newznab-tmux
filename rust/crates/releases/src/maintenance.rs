@@ -6,7 +6,7 @@ use anyhow::Result;
 use chrono::TimeDelta;
 use nntmux_categorize::Categorizer;
 use nntmux_verify::candidates::now;
-use nntmux_verify::releases::request_search_update;
+use nntmux_verify::releases::{PASSWORD_CLEANUP_LOCK, request_search_update};
 use sqlx::{MySql, QueryBuilder};
 use tracing::info;
 
@@ -182,14 +182,32 @@ pub async fn delete_releases(releases: &Releases, settings: &Settings) -> Result
         .await?;
     }
     if settings.delete_passworded {
-        sweep(releases, "passworded", |query| {
-            query.push("passwordstatus = ").push_bind(PASSWD_RAR);
-            // Status 3 means keep but hide, whatever its files say.
-            query.push(" OR (passwordstatus <> 3 AND id IN (");
-            query.push("SELECT releases_id FROM release_files WHERE passworded = ");
-            query.push_bind(PASSWD_RAR).push("))");
-        })
-        .await?;
+        // Held for the whole sweep, on a connection of its own. If the hide command has it,
+        // skipping is fine: the next run gets these.
+        let mut lock = db.acquire().await?;
+        // If this is cancelled, the lock goes with the connection and not back to the pool.
+        lock.close_on_drop();
+        let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
+            .bind(PASSWORD_CLEANUP_LOCK)
+            .fetch_one(&mut *lock)
+            .await?;
+        if held == Some(1) {
+            let swept = sweep(releases, "passworded", |query| {
+                query.push("passwordstatus = ").push_bind(PASSWD_RAR);
+                // Status 3 means keep but hide, whatever its files say.
+                query.push(" OR (passwordstatus <> 3 AND id IN (");
+                query.push("SELECT releases_id FROM release_files WHERE passworded = ");
+                query.push_bind(PASSWD_RAR).push("))");
+            })
+            .await;
+            sqlx::query("DO RELEASE_LOCK(?)")
+                .bind(PASSWORD_CLEANUP_LOCK)
+                .execute(&mut *lock)
+                .await?;
+            swept?;
+        } else {
+            info!("skipped the passworded sweep while releases are being hidden");
+        }
     }
     // A name/poster group isn't proof that its uploads share articles, so cross-posts aren't removed.
     if settings.completion > 0 {
