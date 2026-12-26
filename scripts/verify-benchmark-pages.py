@@ -127,7 +127,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def fetch_bytes(url, limit, timeout):
-    request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache',
+    # Without Accept, Cloudflare can inject analytics into HTML.
+    request = urllib.request.Request(url, headers={'Accept': '*/*',
+                                                  'Cache-Control': 'no-cache',
                                                   'Accept-Encoding': 'identity',
                                                   'User-Agent': 'NNTmux-Pages-verifier/1'})
     opener = urllib.request.build_opener(NoRedirect())
