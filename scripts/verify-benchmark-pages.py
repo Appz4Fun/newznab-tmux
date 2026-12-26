@@ -185,6 +185,10 @@ def verify_publication(manifest, sha, base_url, *, fetch=fetch_bytes, attempts=2
                 data = get(row['path'], row['size'])
                 if len(data) != row['size'] or hashlib.sha256(data).hexdigest() != row['sha256']:
                     raise ValueError('Public file differs from trusted build: ' + row['path'])
+                if row['path'] in ('index.html', 'benchmarks/index.html'):
+                    route = row['path'].removesuffix('index.html')
+                    if get(route, row['size']) != data:
+                        raise ValueError('Directory route differs from trusted build: /' + route)
                 if row['path'] == 'results.json':
                     results = parse_json(data)
                     if not isinstance(results, dict) or results.get('head_sha') != sha:

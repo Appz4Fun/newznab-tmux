@@ -41,6 +41,8 @@ class PublicationTest(unittest.TestCase):
 
     def fetch(self, url, limit, timeout):
         name = url.removeprefix(URL).split('?', 1)[0]
+        if name in ('', 'benchmarks/'):
+            name += 'index.html'
         if name == 'publication.json':
             return json.dumps(self.manifest).encode()
         if name not in self.files:
@@ -59,6 +61,19 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(set(self.files), set(files))
         self.assertEqual(hashlib.sha256(b'{"latency": 42}').hexdigest(), files['benchmarks/summary.json']['sha256'])
         self.assertEqual(4, self.verify())
+
+    def test_directory_routes_must_serve_verified_files(self):
+        self.files['benchmarks/index.html'] = b'report'
+        (self.site / 'benchmarks/index.html').write_bytes(b'report')
+        self.manifest = publication.create_manifest(self.site, SHA)
+        self.assertEqual(5, self.verify())
+        for route in ('', 'benchmarks/'):
+            def fetch(url, limit, timeout):
+                if url.split('?', 1)[0] == URL + route:
+                    return b'bad'
+                return self.fetch(url, limit, timeout)
+            with self.assertRaisesRegex(ValueError, 'Directory route'):
+                publication.verify_publication(self.manifest, SHA, URL, fetch=fetch, attempts=1)
 
     def test_only_both_pages_control_files_are_explicitly_excluded(self):
         (self.site / '.nojekyll').write_bytes(b'')
@@ -118,7 +133,7 @@ class PublicationTest(unittest.TestCase):
             return self.fetch(url, limit, timeout)
         self.assertEqual(4, publication.verify_publication(self.manifest, SHA, URL,
                          fetch=fetch, attempts=2, delay=0))
-        self.assertEqual(6, len(calls))
+        self.assertEqual(7, len(calls))
 
     def test_failed_fetch_and_retry_limit_are_enforced(self):
         calls = []
@@ -162,7 +177,7 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(4, count)
         self.assertGreaterEqual(elapsed, 600)
         self.assertLessEqual(elapsed, 750)
-        self.assertEqual(set(self.files), {name for _, name in calls if name != 'publication.json'})
+        self.assertEqual(set(self.files) | {''}, {name for _, name in calls if name != 'publication.json'})
 
     def test_propagation_never_accepts_a_stale_or_tampered_publication(self):
         for options in ({'never_current': True}, {'tampered': True}):
@@ -314,8 +329,8 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn('actions/download-artifact@', workflow)
         self.assertIn('cp benchmark-site/publication.json "$RUNNER_TEMP/publication.json"', build)
         self.assertIn('PAGE_URL: ' + URL, deploy)
-        self.assertIn("if: steps.current.outputs.matches == 'true'", deploy.split('versions upload')[0])
-        self.assertGreater(deploy.index('verify-benchmark-pages.py verify'), deploy.index('versions deploy'))
+        self.assertIn("if: steps.current.outputs.matches == 'true'", deploy.split('SITE_PUBLISH_TOKEN:')[0])
+        self.assertGreater(deploy.index('verify-benchmark-pages.py verify'), deploy.index('Timed out waiting for publication'))
         self.assertIn('main advanced; publication verification is superseded', deploy)
 
 

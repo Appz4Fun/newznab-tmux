@@ -173,9 +173,6 @@ jobs:
           cp benchmark-site/publication.json "$RUNNER_TEMP/publication.json"
           rm -f benchmark-site/.nojekyll benchmark-site/benchmarks/.nojekyll
           printf '%s\n' '/ /index.html 200' '/benchmarks/ /benchmarks/index.html 200' > benchmark-site/_redirects
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
       - name: Check that main still matches the rendered build
         id: current
         env:
@@ -189,16 +186,29 @@ jobs:
           else
             echo 'main advanced; its queued refresh will publish the new build.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Publish Worker version
+      - name: Submit site and await publication
         if: steps.current.outputs.matches == 'true'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SITE_PUBLISH_TOKEN: ${{ secrets.SITE_PUBLISH_TOKEN }}
+        shell: bash
         run: |
-          : "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}"
-          tag="gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          npx --yes wrangler@4.177.0 versions upload --tag "$tag"
-          npx --yes wrangler@4.177.0 versions deploy --version-tag "$tag" --percentage 100 --yes
+          set -euo pipefail
+          : "${SITE_PUBLISH_TOKEN:?}"
+          archive="$RUNNER_TEMP/site.tar.gz"
+          tar -czf "$archive" -C ./benchmark-site .
+          test "$(wc -c < "$archive")" -le 26214400
+          digest=$(sha256sum "$archive" | cut -d ' ' -f 1)
+          url="https://publish.xbmc4lyfe.com/v1/newznab-tmux/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/$digest"
+          auth="Authorization: Bearer $SITE_PUBLISH_TOKEN"
+          curl -fsS --retry 3 --max-time 120 -H "$auth" -T "$archive" "$url"
+          for _ in {1..90}; do
+            sleep 20
+            status=$(curl -fsS --retry 2 --max-time 15 -H "$auth" -o /dev/null -w '%{http_code}' "$url")
+            if [[ "$status" == 200 ]]; then exit 0; fi
+            [[ "$status" == 202 ]] || exit 1
+          done
+          echo 'Timed out waiting for publication' >&2
+          exit 1
       - name: Verify the published source and every public file
         if: steps.current.outputs.matches == 'true'
         env:
