@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind a Pages artifact to tested source and verify every public byte after deploy."""
+"""Bind the published site to tested source and verify every public byte after deploy."""
 
 import argparse
 import hashlib
@@ -16,8 +16,8 @@ MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 256 * 1024 * 1024
 MAX_MANIFEST_BYTES = 1024 * 1024
 PUBLICATION = 'publication.json'
-SITE_URL = 'https://appz4fun.github.io/newznab-tmux/'
-# Pages consumes these control files but does not serve them over HTTP.
+SITE_URL = 'https://newznab-tmux.xbmc4lyfe.com/'
+# The workflow removes legacy Pages control files before upload.
 EXCLUDED_CONTROL_FILES = ['.nojekyll', 'benchmarks/.nojekyll']
 
 
@@ -154,15 +154,15 @@ def fetch_bytes(url, limit, timeout):
 def verify_publication(manifest, sha, base_url, *, fetch=fetch_bytes, attempts=25,
                        delay=30, timeout=10, deadline_seconds=750):
     validate_manifest(manifest, sha)
-    # The deployment URL must name this repository's public Pages site. This also
+    # The deployment URL must name this repository's public site. This also
     # excludes credentials, custom ports, queries, fragments and private hosts.
     if base_url.rstrip('/') + '/' != SITE_URL:
-        raise ValueError('Unexpected public Pages URL')
+        raise ValueError('Unexpected public URL')
     if (type(attempts) is not int or not 1 <= attempts <= 25 or not 0 <= delay <= 30
             or not 0 < timeout <= 30 or not 0 < deadline_seconds <= 750):
         raise ValueError('Invalid publication retry budget')
-    # Pages advertises a 600-second cache lifetime. Keep checking the exact
-    # trusted publication through that interval, with time left for file reads.
+    # Allow for edge propagation. Keep checking the exact
+    # trusted publication during the retry window, with time left for file reads.
     # Attempts and the monotonic deadline bound stale or unavailable sites.
     deadline = time.monotonic() + deadline_seconds
     last_error = 'Publication not checked'

@@ -24,6 +24,7 @@ on:
       - 'tests/Unit/test_benchmark_utility_extended.py'
       - 'tests/Unit/test_benchmark_resource_limits.py'
       - '.gitattributes'
+      - 'wrangler.jsonc'
   workflow_run:
     workflows: ['Rust', 'Rust indexer', 'rust-clippy analyze']
     types: [in_progress, completed]
@@ -133,8 +134,9 @@ jobs:
     permissions:
       contents: read
       actions: read
-    outputs:
-      sha: ${{ steps.identity.outputs.sha }}
+    environment:
+      name: cloudflare
+      url: https://newznab-tmux.xbmc4lyfe.com/
     steps:
       - uses: actions/checkout@v5
         with:
@@ -166,34 +168,19 @@ jobs:
         env:
           BUILD_SHA: ${{ needs.test.outputs.sha }}
         run: python3 -B scripts/verify-benchmark-pages.py create --site=benchmark-site --sha="$BUILD_SHA"
-      - name: Retain the trusted expected publication separately
-        uses: actions/upload-artifact@v4
+      - name: Keep the expected manifest outside the deployment
+        run: |
+          cp benchmark-site/publication.json "$RUNNER_TEMP/publication.json"
+          rm -f benchmark-site/.nojekyll benchmark-site/benchmarks/.nojekyll
+          printf '%s\n' '/ /index.html 200' '/benchmarks/ /benchmarks/index.html 200' > benchmark-site/_redirects
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          name: benchmark-publication-${{ github.run_id }}-${{ github.run_attempt }}
-          path: benchmark-site/publication.json
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: benchmark-site
-
-  deploy:
-    needs: build
-    runs-on: [self-hosted, home-linux-small]
-    permissions:
-      contents: read
-      actions: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
+          node-version: 24
       - name: Check that main still matches the rendered build
         id: current
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_SHA: ${{ needs.build.outputs.sha }}
+          BUILD_SHA: ${{ needs.test.outputs.sha }}
         run: |
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           [[ "$current" =~ ^[0-9a-f]{40}$ ]] || exit 1
@@ -202,28 +189,22 @@ jobs:
           else
             echo 'main advanced; its queued refresh will publish the new build.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/configure-pages@v5
+      - name: Publish Worker version
         if: steps.current.outputs.matches == 'true'
-      - uses: actions/deploy-pages@v4
-        if: steps.current.outputs.matches == 'true'
-        id: deployment
-      - uses: actions/checkout@v5
-        if: steps.current.outputs.matches == 'true'
-        with:
-          ref: ${{ needs.build.outputs.sha }}
-          persist-credentials: false
-      - name: Download the trusted build manifest
-        if: steps.current.outputs.matches == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: benchmark-publication-${{ github.run_id }}-${{ github.run_attempt }}
-          path: expected-publication
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}"
+          tag="gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          npx --yes wrangler@4.177.0 versions upload --tag "$tag"
+          npx --yes wrangler@4.177.0 versions deploy --version-tag "$tag" --percentage 100 --yes
       - name: Verify the published source and every public file
         if: steps.current.outputs.matches == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_SHA: ${{ needs.build.outputs.sha }}
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          BUILD_SHA: ${{ needs.test.outputs.sha }}
+          PAGE_URL: https://newznab-tmux.xbmc4lyfe.com/
         run: |
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           [[ "$current" =~ ^[0-9a-f]{40}$ ]] || exit 1
@@ -231,7 +212,7 @@ jobs:
             echo 'main advanced; publication verification is superseded by its queued refresh.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          if python3 -B scripts/verify-benchmark-pages.py verify --manifest=expected-publication/publication.json --sha="$BUILD_SHA" --url="$PAGE_URL"; then
+          if python3 -B scripts/verify-benchmark-pages.py verify --manifest="$RUNNER_TEMP/publication.json" --sha="$BUILD_SHA" --url="$PAGE_URL"; then
             echo "Verified every published file against tested source $BUILD_SHA." >> "$GITHUB_STEP_SUMMARY"
           else
             current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)

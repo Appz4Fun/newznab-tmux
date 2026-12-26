@@ -127,3 +127,6 @@ deploy/**/__pycache__/
 /docker/.deploy.log
 /docker/.deploy.lock
 /docker/.deploy.lock.claim
+.wrangler/
+/benchmark-site/
+/docs-preview/

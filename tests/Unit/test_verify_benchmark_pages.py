@@ -14,7 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).parents[2]
 SCRIPT = ROOT / 'scripts/verify-benchmark-pages.py'
 SHA = 'a' * 40
-URL = 'https://appz4fun.github.io/newznab-tmux/'
+URL = 'https://newznab-tmux.xbmc4lyfe.com/'
 if SCRIPT.exists():
     spec = importlib.util.spec_from_file_location('publication', SCRIPT)
     publication = importlib.util.module_from_spec(spec)
@@ -170,10 +170,10 @@ class PublicationTest(unittest.TestCase):
                 self.propagation(**options)
 
     def test_unsafe_urls_are_rejected_before_fetch(self):
-        for url in ('http://appz4fun.github.io/newznab-tmux/', 'https://evil.invalid/',
-                    'https://appz4fun.github.io@evil.invalid/newznab-tmux/',
+        for url in ('http://newznab-tmux.xbmc4lyfe.com/', 'https://evil.invalid/',
+                    'https://newznab-tmux.xbmc4lyfe.com@evil.invalid/',
                     URL + '../secret', URL + '?redirect=evil', URL + '#fragment',
-                    'https://appz4fun.github.io:444/newznab-tmux/'):
+                    'https://newznab-tmux.xbmc4lyfe.com:444/'):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 publication.verify_publication(self.manifest, SHA, url, fetch=self.fetch, attempts=1)
 
@@ -301,7 +301,7 @@ class WorkflowContractTest(unittest.TestCase):
     def test_build_uses_tested_sha_and_verifies_after_deployment(self):
         workflow = (ROOT / '.github/workflows/benchmark-pages.yml').read_text()
         test, remainder = workflow.split('  build:', 1)
-        build, deploy = remainder.split('  deploy:', 1)
+        build, deploy = remainder.split('      - name: Check that main still matches', 1)
         self.assertIn('sha: ${{ steps.source.outputs.sha }}', test)
         self.assertIn('ref: ${{ steps.source.outputs.sha }}', test)
         self.assertIn("github.repository == 'Appz4Fun/newznab-tmux'", build)
@@ -310,9 +310,12 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("github.event.workflow_run.event == 'workflow_dispatch'", build)
         self.assertIn("github.event.workflow_run.head_repository.full_name == github.repository", build)
         self.assertIn("github.event.workflow_run.head_branch == 'main'", build)
-        self.assertIn('actions/upload-artifact@', build)
-        self.assertIn('actions/download-artifact@', deploy)
-        self.assertGreater(deploy.index('verify-benchmark-pages.py verify'), deploy.index('actions/deploy-pages@'))
+        self.assertNotIn('actions/upload-', workflow)
+        self.assertNotIn('actions/download-artifact@', workflow)
+        self.assertIn('cp benchmark-site/publication.json "$RUNNER_TEMP/publication.json"', build)
+        self.assertIn('PAGE_URL: ' + URL, deploy)
+        self.assertIn("if: steps.current.outputs.matches == 'true'", deploy.split('versions upload')[0])
+        self.assertGreater(deploy.index('verify-benchmark-pages.py verify'), deploy.index('versions deploy'))
         self.assertIn('main advanced; publication verification is superseded', deploy)
 
 
