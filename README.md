@@ -1,5 +1,7 @@
 # NNTmux - XBMC 4 Lyfe fork
 
+[Engineering documentation and benchmarks](https://newznab-tmux.xbmc4lyfe.com/)
+
 A Usenet indexer that turns article headers into searchable releases and NZBs, with a web interface and a Newznab-compatible API.
 
 This fork builds on [NNTmux/newznab-tmux](https://github.com/NNTmux/newznab-tmux). It is a complete Rust rewrite: no PHP, no Laravel, no tmux. The old PHP is kept at the `php-final` tag for reference. `main` is the default branch; `master` holds only the PHP history, and production moves to `main` at the cutover. See [rust/WORKSTREAMS.md](rust/WORKSTREAMS.md) for how the rewrite is organised and [rust/CUTOVER.md](rust/CUTOVER.md) for the gates and steps to cut production over.
