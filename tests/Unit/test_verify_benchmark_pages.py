@@ -246,9 +246,10 @@ class PublicationTest(unittest.TestCase):
                 pass
             def read1(self, amount):
                 return b'x' * amount
-        with patch.object(publication.urllib.request.OpenerDirector, 'open', return_value=Response()):
+        with patch.object(publication.urllib.request.OpenerDirector, 'open', return_value=Response()) as opened:
             with self.assertRaises(ValueError):
                 publication.fetch_bytes(URL, 8, 1)
+            self.assertEqual(opened.call_args.args[0].get_header('Accept'), '*/*')
         with self.assertRaises(ValueError):
             publication.NoRedirect().redirect_request(None, None, 302, '', {}, 'https://evil.invalid/')
 
