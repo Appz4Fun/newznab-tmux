@@ -101,8 +101,17 @@ jobs:
           tar -xzf "$RUNNER_TEMP/vale.tar.gz" -C "$RUNNER_TEMP/vale" vale
           "$RUNNER_TEMP/vale/vale" --config=github-pages/docs/.vale.ini github-pages/docs/content
       - name: Build and check documentation preview
+        shell: bash
         run: |
-          NODE_BIN="$(command -v node || { find /home/runner/externals -maxdepth 3 -path '*/bin/node' \( -type f -o -type l \) 2>/dev/null || true; } | sort -V | tail -n1)"
+          NODE_BIN="$(command -v node || true)"
+          if [[ -z "$NODE_BIN" ]]; then
+            while IFS= read -r cand; do
+              if "$cand" --version >/dev/null 2>&1; then
+                NODE_BIN="$cand"
+                break
+              fi
+            done < <({ find /home/runner/externals -maxdepth 3 -path '*/bin/node' \( -type f -o -type l \) ! -path '*_alpine*' 2>/dev/null || true; } | sort -rV)
+          fi
           [[ -n "$NODE_BIN" ]] || { echo "node not found" >&2; exit 1; }
           "$NODE_BIN" --check github-pages/docs/assets/site.js
           bash github-pages/deployment/prepare-benchmarks.sh docs-preview
