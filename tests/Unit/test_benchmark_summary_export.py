@@ -183,7 +183,7 @@ class BenchmarkSummaryExportTest(unittest.TestCase):
                     fixture = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(fixture)
                     fixture.write_resources(root, resources)
-            env = dict(os.environ, GITHUB_SHA="d" * 40, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="2", GITHUB_REPOSITORY="xbmc4lyfe/newznab-tmux")
+            env = dict(os.environ, GITHUB_SHA="d" * 40, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="2", GITHUB_REPOSITORY="Appz4Fun/newznab-tmux")
             result = subprocess.run(["python3", "-B", str(SCRIPT), "--kind", kind, "--runner", "linux-x64", "--output", "summary.json"], cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             content = (root / "summary.json").read_text()
@@ -192,7 +192,7 @@ class BenchmarkSummaryExportTest(unittest.TestCase):
             self.assertIs(summary["adoption_qualified"], False)
             self.assertEqual(summary["head_sha"], "d" * 40)
             self.assertEqual((summary["run_id"], summary["run_attempt"]), (123, 2))
-            self.assertEqual(summary["repository"], "xbmc4lyfe/newznab-tmux")
+            self.assertEqual(summary["repository"], "Appz4Fun/newznab-tmux")
             return summary
 
     def test_yenc_exports_full_implementation_and_frozen_receipt_provenance(self):
