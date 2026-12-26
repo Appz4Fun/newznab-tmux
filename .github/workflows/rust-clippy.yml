@@ -20,8 +20,18 @@ on:
 
 jobs:
   rust-clippy-analyze:
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.event.pull_request.head.repo.full_name == github.repository && (
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) || (
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.event.pull_request.user.login) &&
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.actor) &&
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.triggering_actor)
+          )
+        )
+      )
     name: Run rust-clippy analyzing
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, home-linux]
     timeout-minutes: 15
     env:
       RUST_TOOLCHAIN: '1.98.0'

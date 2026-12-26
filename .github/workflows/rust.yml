@@ -23,8 +23,18 @@ concurrency:
 
 jobs:
   check:
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.event.pull_request.head.repo.full_name == github.repository && (
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) || (
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.event.pull_request.user.login) &&
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.actor) &&
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.triggering_actor)
+          )
+        )
+      )
     name: Check
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, home-linux]
     timeout-minutes: 45
     services:
       mariadb:

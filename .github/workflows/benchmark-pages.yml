@@ -44,7 +44,19 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name != 'pull_request' || (
+        github.event.pull_request.head.repo.full_name == github.repository && (
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) || (
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.event.pull_request.user.login) &&
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.actor) &&
+            contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.triggering_actor)
+          )
+        )
+      )) &&
+      (github.event_name != 'workflow_run' ||
+        github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: [self-hosted, home-linux-small]
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
@@ -90,7 +102,9 @@ jobs:
           "$RUNNER_TEMP/vale/vale" --config=github-pages/docs/.vale.ini github-pages/docs/content
       - name: Build and check documentation preview
         run: |
-          node --check github-pages/docs/assets/site.js
+          NODE_BIN="$(command -v node || { find /home/runner/externals -maxdepth 3 -path '*/bin/node' \( -type f -o -type l \) 2>/dev/null || true; } | sort -V | tail -n1)"
+          [[ -n "$NODE_BIN" ]] || { echo "node not found" >&2; exit 1; }
+          "$NODE_BIN" --check github-pages/docs/assets/site.js
           bash github-pages/deployment/prepare-benchmarks.sh docs-preview
           echo '{"status":"unavailable","reason":"Preview has no current-build collection"}' > docs-preview/results.json
           python3 -B scripts/build-docs.py --output=docs-preview
@@ -106,7 +120,7 @@ jobs:
         github.event.workflow_run.head_repository.full_name == github.repository &&
         github.event.workflow_run.head_branch == 'main')) &&
       (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, home-linux-small]
     permissions:
       contents: read
       actions: read
@@ -156,7 +170,7 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, home-linux-small]
     permissions:
       contents: read
       actions: read
