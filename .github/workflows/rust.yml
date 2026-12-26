@@ -43,6 +43,7 @@ jobs:
           MARIADB_ROOT_PASSWORD: root
         ports: ['33306:3306']
         options: >-
+          --tmpfs /var/lib/mysql:rw,size=2g
           --health-cmd "healthcheck.sh --connect --innodb_initialized"
           --health-interval 5s --health-timeout 5s --health-retries 30
       redis:
