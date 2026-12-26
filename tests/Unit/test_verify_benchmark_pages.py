@@ -14,7 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).parents[2]
 SCRIPT = ROOT / 'scripts/verify-benchmark-pages.py'
 SHA = 'a' * 40
-URL = 'https://xbmc4lyfe.github.io/newznab-tmux/'
+URL = 'https://appz4fun.github.io/newznab-tmux/'
 if SCRIPT.exists():
     spec = importlib.util.spec_from_file_location('publication', SCRIPT)
     publication = importlib.util.module_from_spec(spec)
@@ -170,10 +170,10 @@ class PublicationTest(unittest.TestCase):
                 self.propagation(**options)
 
     def test_unsafe_urls_are_rejected_before_fetch(self):
-        for url in ('http://xbmc4lyfe.github.io/newznab-tmux/', 'https://evil.invalid/',
-                    'https://xbmc4lyfe.github.io@evil.invalid/newznab-tmux/',
+        for url in ('http://appz4fun.github.io/newznab-tmux/', 'https://evil.invalid/',
+                    'https://appz4fun.github.io@evil.invalid/newznab-tmux/',
                     URL + '../secret', URL + '?redirect=evil', URL + '#fragment',
-                    'https://xbmc4lyfe.github.io:444/newznab-tmux/'):
+                    'https://appz4fun.github.io:444/newznab-tmux/'):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 publication.verify_publication(self.manifest, SHA, url, fetch=self.fetch, attempts=1)
 
@@ -255,12 +255,13 @@ class WorkflowContractTest(unittest.TestCase):
             output.touch()
             summary.touch()
             env = dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary),
-                       EVENT_NAME=event, EVENT_SHA='b' * 40, BUILD_SHA=SHA,
+                       GITHUB_REPOSITORY='Appz4Fun/newznab-tmux', EVENT_NAME=event, EVENT_SHA='b' * 40, BUILD_SHA=SHA,
                        PAGE_URL=URL, PYTHONDONTWRITEBYTECODE='1')
-            prelude = 'gh() { printf "%s\\n" ' + repr(current) + '; }\n'
+            gh = 'gh() { [[ "$2" == "repos/Appz4Fun/newznab-tmux/git/ref/heads/main" ]] || return 1; '
+            prelude = gh + 'printf "%s\\n" ' + repr(current) + '; }\n'
             if later_current is not None:
                 marker = shlex.quote(str(Path(root) / 'gh-called'))
-                prelude = ('gh() { if [[ -e ' + marker + ' ]]; then printf "%s\\n" '
+                prelude = (gh + 'if [[ -e ' + marker + ' ]]; then printf "%s\\n" '
                            + shlex.quote(later_current) + '; else touch ' + marker
                            + '; printf "%s\\n" ' + shlex.quote(current) + '; fi; }\n')
             prelude += 'python3() { return ' + str(verifier) + '; }\n'
@@ -303,6 +304,7 @@ class WorkflowContractTest(unittest.TestCase):
         build, deploy = remainder.split('  deploy:', 1)
         self.assertIn('sha: ${{ steps.source.outputs.sha }}', test)
         self.assertIn('ref: ${{ steps.source.outputs.sha }}', test)
+        self.assertIn("github.repository == 'Appz4Fun/newznab-tmux'", build)
         self.assertIn('ref: ${{ needs.test.outputs.sha }}', build)
         self.assertNotIn('ref: main', build)
         self.assertIn("github.event.workflow_run.event == 'workflow_dispatch'", build)

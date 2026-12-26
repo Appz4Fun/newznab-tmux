@@ -103,7 +103,7 @@ class CompletenessTest(unittest.TestCase):
     def test_trusted_selective_master_dispatch_is_separate_from_push_screen(self):
         manual = run('workflow_dispatch', 13)
         summary = json.loads((ROOT / 'github-pages/docs/data/study-six-metadata-modules-x86.json').read_text())
-        summary.update(head_sha=SHA, run_id=13, run_attempt=2)
+        summary.update(repository=pages.REPOSITORY, head_sha=SHA, run_id=13, run_attempt=2)
         summary['runtime_identity']['executed_sha'] = SHA
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, 'w') as archive:
@@ -157,7 +157,7 @@ class CompletenessTest(unittest.TestCase):
         self.assertEqual([20], [row['run_id'] for row in runs])
         self.assertEqual([20], [row['run_id'] for row in results])
         self.assertEqual(2, len(inspected))
-        self.assertEqual('xbmc4lyfe/newznab-tmux', pages.REPOSITORY)
+        self.assertEqual('Appz4Fun/newznab-tmux', pages.REPOSITORY)
 
     def test_manual_dispatch_limits_newest_three_independently_per_producer(self):
         inspected = []

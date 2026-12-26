@@ -126,7 +126,7 @@ class CallerSummaryExportTest(unittest.TestCase):
                     "executed_sha": ("f" if runtime == 'mismatch' else "e") * 40,
                     "architecture": "aarch64", "php": "8.5", MARKER: MARKER}))
             env = dict(os.environ, GITHUB_SHA="e" * 40, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1",
-                       GITHUB_REPOSITORY="xbmc4lyfe/newznab-tmux")
+                       GITHUB_REPOSITORY="Appz4Fun/newznab-tmux")
             result = subprocess.run(["python3", str(SCRIPT), "--kind", kind, "--runner", "ubuntu-24.04-arm",
                                      "--output", "summary.json"], cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

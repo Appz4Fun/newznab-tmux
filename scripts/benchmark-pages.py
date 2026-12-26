@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-REPOSITORY = 'xbmc4lyfe/newznab-tmux'
+REPOSITORY = 'Appz4Fun/newznab-tmux'
 WORKFLOWS = {
     'yenc-performance.yml': [('cpp', 'ubuntu-latest'), ('cpp', 'ubuntu-24.04-arm'),
                              ('php', 'ubuntu-latest'), ('php', 'ubuntu-24.04-arm'),

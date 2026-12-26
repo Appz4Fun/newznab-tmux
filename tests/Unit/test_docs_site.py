@@ -89,6 +89,8 @@ class DocumentationSiteTest(unittest.TestCase):
         preserved = (self.output / 'performance-current.html').read_text()
         self.assertIn('<h1>NNTmux Rust benchmarks</h1><p>Data</p>', preserved)
         self.assertIn('https://github.com/NNTmux/newznab-tmux', preserved)
+        self.assertIn('href="https://github.com/Appz4Fun/newznab-tmux"', preserved)
+        self.assertIn('href="https://github.com/Appz4Fun/newznab-tmux/blob/main/scripts/benchmark-pages.py"', preserved)
         docs.build(self.source, self.output)
         self.assertEqual(preserved, (self.output / 'performance-current.html').read_text())
         self.assertEqual('{"unchanged": true}', (self.output / 'results.json').read_text())

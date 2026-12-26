@@ -70,7 +70,7 @@ jobs:
           if [[ "$EVENT_NAME" == 'pull_request' ]]; then
             sha="$EVENT_SHA"
           else
-            sha=$(gh api repos/xbmc4lyfe/newznab-tmux/git/ref/heads/main --jq .object.sha)
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -122,7 +122,7 @@ jobs:
   build:
     needs: test
     if: >-
-      github.repository == 'xbmc4lyfe/newznab-tmux' &&
+      github.repository == 'Appz4Fun/newznab-tmux' &&
       github.event_name != 'pull_request' &&
       (github.event_name != 'workflow_run' ||
        ((github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
@@ -195,7 +195,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_SHA: ${{ needs.build.outputs.sha }}
         run: |
-          current=$(gh api repos/xbmc4lyfe/newznab-tmux/git/ref/heads/main --jq .object.sha)
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           [[ "$current" =~ ^[0-9a-f]{40}$ ]] || exit 1
           if [[ "$current" == "$BUILD_SHA" ]]; then
             echo 'matches=true' >> "$GITHUB_OUTPUT"
@@ -225,7 +225,7 @@ jobs:
           BUILD_SHA: ${{ needs.build.outputs.sha }}
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          current=$(gh api repos/xbmc4lyfe/newznab-tmux/git/ref/heads/main --jq .object.sha)
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           [[ "$current" =~ ^[0-9a-f]{40}$ ]] || exit 1
           if [[ "$current" != "$BUILD_SHA" ]]; then
             echo 'main advanced; publication verification is superseded by its queued refresh.' >> "$GITHUB_STEP_SUMMARY"
@@ -234,7 +234,7 @@ jobs:
           if python3 -B scripts/verify-benchmark-pages.py verify --manifest=expected-publication/publication.json --sha="$BUILD_SHA" --url="$PAGE_URL"; then
             echo "Verified every published file against tested source $BUILD_SHA." >> "$GITHUB_STEP_SUMMARY"
           else
-            current=$(gh api repos/xbmc4lyfe/newznab-tmux/git/ref/heads/main --jq .object.sha)
+            current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
             [[ "$current" =~ ^[0-9a-f]{40}$ ]] || exit 1
             if [[ "$current" != "$BUILD_SHA" ]]; then
               echo 'main advanced; publication verification is superseded by its queued refresh.' >> "$GITHUB_STEP_SUMMARY"

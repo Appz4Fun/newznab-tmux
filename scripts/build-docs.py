@@ -17,7 +17,7 @@ PAGES = (
     ('Evidence', (('pull-requests', 'Pull requests'), ('evidence', 'Evidence guide'))),
 )
 SLUGS = tuple(slug for _, items in PAGES for slug, _ in items)
-REPOSITORY = 'https://github.com/xbmc4lyfe/newznab-tmux'
+REPOSITORY = 'https://github.com/Appz4Fun/newznab-tmux'
 REWRITE_PROGRESS_MARKER = '<!-- rewrite-progress -->'
 
 

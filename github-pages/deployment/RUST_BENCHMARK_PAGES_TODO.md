@@ -14,7 +14,7 @@ The following original handoff is historical. Its unchecked items and old harnes
 
 ## Six-module reference-projection protocol
 
-Frozen source [3c647eb7466a8dd7cfea4958cd5a0ad03ecd1f19](https://github.com/xbmc4lyfe/newznab-tmux/tree/3c647eb7466a8dd7cfea4958cd5a0ad03ecd1f19) implements `scripts/benchmark-remaining-modules.php`. Historical qualification [run 38719300890](https://github.com/xbmc4lyfe/newznab-tmux/actions/runs/38719300890) completed on x86 and ARM with 48,000 eligible pairs, 96 decision rows, and zero invalid pairs. Every stratum has 1,000 pairs per architecture. No projection gate passed, so no production replacement was adopted. The four exact `study-six-*-modules-*.json` summaries and source/run/attempt/artifact digests are retained in the Pages checksum manifest. These frozen results do not describe each subsequent master build.
+Frozen source [3c647eb7466a8dd7cfea4958cd5a0ad03ecd1f19](https://github.com/Appz4Fun/newznab-tmux/tree/3c647eb7466a8dd7cfea4958cd5a0ad03ecd1f19) implements `scripts/benchmark-remaining-modules.php`. Historical qualification [run 38719300890](https://github.com/Appz4Fun/newznab-tmux/actions/runs/38719300890) completed on x86 and ARM with 48,000 eligible pairs, 96 decision rows, and zero invalid pairs. Every stratum has 1,000 pairs per architecture. No projection gate passed, so no production replacement was adopted. The four exact `study-six-*-modules-*.json` summaries and source/run/attempt/artifact digests are retained in the Pages checksum manifest. These frozen results do not describe each subsequent master build.
 
 - `metadata-modules`: `article_dates`, `article_identity`, `article_xref`.
 - `archive-modules`: `iso_primary_copies`, `rar5_copy_checksums`, `rar5_quick_open`.
@@ -37,7 +37,7 @@ Repeat with `--family=archive-modules` and a new output directory. Manual workfl
 
 The Pages-owner session creates and deploys the site. This change **does not** enable Pages, create a live deployment workflow, run production jobs, or claim all Rust modules are benchmarked.
 
-- `github-pages/benchmarks/` contains frozen public reports from CI run [38593212508](https://github.com/xbmc4lyfe/newznab-tmux/actions/runs/38593212508), both architectures, PHP cost charts, 13 x86 native flamegraphs, capture receipts, provenance, and checksums.
+- `github-pages/benchmarks/` contains frozen public reports from CI run [38593212508](https://github.com/Appz4Fun/newznab-tmux/actions/runs/38593212508), both architectures, PHP cost charts, 13 x86 native flamegraphs, capture receipts, provenance, and checksums.
 - `prepare-benchmarks.sh` stages that tree under an existing or new site output directory's `/benchmarks/` path. It verifies checksums, rejects nonregular source files and refuses to overwrite an existing report subtree. It performs no benchmark, network call, build, or deployment.
 - `benchmarks.yml.todo` is a disabled integration template outside `.github/workflows`. Integrate its staging step into the single publisher; do not enable a competing full-site deployment.
 - A separate session is implementing current-build summary exporters and module coverage in branch `codex/benchmark-pages`. Coordinate with its final reviewed implementation; this document does not assert that branch is merged.
