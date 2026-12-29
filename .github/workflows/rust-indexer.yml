@@ -19,8 +19,13 @@ concurrency:
   group: rust-indexer-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
 jobs:
-  check:
+  check-linux:
     if: >-
       github.event_name != 'pull_request' || (
         github.event.pull_request.head.repo.full_name == github.repository && (
@@ -31,17 +36,8 @@ jobs:
           )
         )
       )
-    name: Check (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: linux
-            runs-on: [self-hosted, home-linux]
-          # The indexer runs on an Apple Silicon Mac.
-          - os: macos
-            runs-on: [self-hosted, macOS, ARM64, macos-latest]
-    runs-on: ${{ matrix.runs-on }}
+    name: Check (linux)
+    runs-on: [self-hosted, home-linux-any]
     timeout-minutes: 30
     defaults:
       run:
@@ -65,6 +61,61 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
-        run: cargo test --locked --workspace
+        shell: bash
+        run: |
+          if command -v cargo-nextest >/dev/null 2>&1; then
+            cargo nextest run --locked --workspace
+            cargo test --locked --workspace --doc
+          else
+            cargo test --locked --workspace
+          fi
+      - name: Release build
+        if: github.event_name != 'pull_request'
+        run: cargo build --locked --release -p indexer
+
+  check-macos:
+    name: Check (macos)
+    needs: check-linux
+    if: >-
+      success() &&
+      github.event_name != 'pull_request' && (
+        github.event_name != 'pull_request' || (
+          github.event.pull_request.head.repo.full_name == github.repository && (
+            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) || (
+              contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.event.pull_request.user.login) &&
+              contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.actor) &&
+              contains(fromJSON('["xbmc4lyfe","thedancingdeveloper"]'), github.triggering_actor)
+            )
+          )
+        )
+      )
+    runs-on: [self-hosted, macOS, ARM64, macos-latest]
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust/indexer
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup toolchain install 1.98.0 --profile minimal
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/indexer/target
+          key: rust-indexer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/indexer/Cargo.lock', 'rust/indexer/rust-toolchain.toml') }}
+          restore-keys: rust-indexer-${{ runner.os }}-${{ runner.arch }}-
+      - name: Tests
+        shell: bash
+        run: |
+          if command -v cargo-nextest >/dev/null 2>&1; then
+            cargo nextest run --locked --workspace
+            cargo test --locked --workspace --doc
+          else
+            cargo test --locked --workspace
+          fi
       - name: Release build
         run: cargo build --locked --release -p indexer
