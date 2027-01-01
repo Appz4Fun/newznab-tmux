@@ -34,7 +34,7 @@ jobs:
         )
       )
     name: Check
-    runs-on: [self-hosted, home-linux]
+    runs-on: [self-hosted, home-linux-any]
     timeout-minutes: 45
     services:
       mariadb:
