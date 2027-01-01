@@ -48,7 +48,9 @@ jobs:
           persist-credentials: false
       - name: Install Rust toolchain
         run: rustup toolchain install 1.98.0 --profile minimal --component clippy,rustfmt
-      - uses: actions/cache@v4
+      - name: Restore Rust indexer cache
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -72,6 +74,15 @@ jobs:
       - name: Release build
         if: github.event_name != 'pull_request'
         run: cargo build --locked --release -p indexer
+      - name: Save Rust indexer cache
+        if: ${{ !startsWith(runner.name, 'spot-') && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/indexer/target
+          key: rust-indexer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/indexer/Cargo.lock', 'rust/indexer/rust-toolchain.toml') }}
 
   check-macos:
     name: Check (macos)
